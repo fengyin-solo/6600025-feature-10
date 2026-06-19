@@ -13,6 +13,8 @@ export const useCanBusStore = defineStore('canbus', () => {
   const filterText = ref('');
   const isCapturing = ref(false);
   const pollInterval = ref<number | null>(null);
+  const highlightTimestamp = ref<number | null>(null);
+  const highlightSignal = ref<string | null>(null);
 
   const busStats = ref<BusStats>({
     totalFrames: 0,
@@ -196,6 +198,16 @@ export const useCanBusStore = defineStore('canbus', () => {
     return header + rows;
   }
 
+  function setHighlight(timestamp: number, signalName: string | null = null) {
+    highlightTimestamp.value = timestamp;
+    highlightSignal.value = signalName;
+  }
+
+  function clearHighlight() {
+    highlightTimestamp.value = null;
+    highlightSignal.value = null;
+  }
+
   return {
     frames,
     signals,
@@ -204,6 +216,8 @@ export const useCanBusStore = defineStore('canbus', () => {
     filterText,
     busStats,
     isCapturing,
+    highlightTimestamp,
+    highlightSignal,
     filteredFrames,
     busLoadPercent,
     addFrame,
@@ -213,6 +227,8 @@ export const useCanBusStore = defineStore('canbus', () => {
     startCapture,
     stopCapture,
     decodeFrame,
-    exportFrames
+    exportFrames,
+    setHighlight,
+    clearHighlight
   };
 });

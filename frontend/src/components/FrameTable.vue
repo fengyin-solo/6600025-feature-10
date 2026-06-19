@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useCanBusStore } from '../store/canbus';
 
 const store = useCanBusStore();
@@ -12,7 +12,26 @@ const selectedFrame = computed(() => {
 
 function selectFrame(id: string) {
   selectedFrameId.value = selectedFrameId.value === id ? null : id;
+  if (selectedFrameId.value === null) {
+    store.clearHighlight();
+  }
 }
+
+function handleSignalClick(name: string) {
+  if (!selectedFrame.value) return;
+  const isSame = store.highlightSignal === name && store.highlightTimestamp === selectedFrame.value.timestamp;
+  if (isSame) {
+    store.clearHighlight();
+  } else {
+    store.setHighlight(selectedFrame.value.timestamp, name);
+  }
+}
+
+watch(selectedFrameId, (newId) => {
+  if (!newId) {
+    store.clearHighlight();
+  }
+});
 
 function formatTimestamp(ts: number): string {
   const d = new Date(ts);
@@ -150,15 +169,22 @@ function getSignalUnit(name: string): string {
       class="border-t border-gray-700 bg-gray-850 p-4"
       style="background-color: #1a2234;"
     >
-      <h3 class="text-sm font-semibold text-gray-300 mb-3">
+      <h3 class="text-sm font-semibold text-gray-300 mb-2">
         帧详情 — {{ formatHexId(selectedFrame.arbitrationId) }}
         <span class="text-gray-500 font-normal ml-2">{{ selectedFrame.id }}</span>
       </h3>
+      <p class="text-xs text-gray-500 mb-3">点击信号卡片可在趋势图中定位对应波动</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div
           v-for="(value, name) in selectedFrame.decoded"
           :key="String(name)"
-          class="bg-gray-800 rounded-lg p-3"
+          @click="handleSignalClick(String(name))"
+          class="bg-gray-800 rounded-lg p-3 cursor-pointer transition-all border-2"
+          :class="[
+            store.highlightSignal === String(name) && store.highlightTimestamp === selectedFrame.timestamp
+              ? 'border-cyan-500 shadow-lg shadow-cyan-500/20'
+              : 'border-transparent hover:border-gray-600'
+          ]"
         >
           <div class="flex justify-between items-center mb-1.5">
             <span class="text-sm text-gray-400">{{ name }}</span>
@@ -172,6 +198,12 @@ function getSignalUnit(name: string): string {
               :class="getSignalColor(String(name))"
               :style="{ width: getSignalPercent(String(name), value as number) + '%' }"
             ></div>
+          </div>
+          <div v-if="store.highlightSignal === String(name) && store.highlightTimestamp === selectedFrame.timestamp" class="mt-2 text-xs text-cyan-400 flex items-center gap-1">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            已在趋势图中定位
           </div>
         </div>
       </div>

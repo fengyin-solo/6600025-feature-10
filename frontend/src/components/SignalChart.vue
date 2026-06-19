@@ -7,28 +7,120 @@ import { LineChart } from 'echarts/charts';
 import {
   GridComponent,
   TooltipComponent,
-  LegendComponent
+  LegendComponent,
+  MarkLineComponent,
+  MarkPointComponent
 } from 'echarts/components';
 import { useCanBusStore } from '../store/canbus';
 
-use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent]);
+use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, MarkPointComponent]);
 
 const store = useCanBusStore();
 const chartRef = ref<InstanceType<typeof VChart> | null>(null);
+
+function findNearestDataPoint(data: [number, number][], targetTime: number): [number, number] | null {
+  if (!data || data.length === 0) return null;
+  let nearest = data[0];
+  let minDiff = Math.abs(data[0][0] - targetTime);
+  for (const d of data) {
+    const diff = Math.abs(d[0] - targetTime);
+    if (diff < minDiff) {
+      minDiff = diff;
+      nearest = d;
+    }
+  }
+  return nearest;
+}
 
 const chartOption = computed(() => {
   const signalEntries = Array.from(store.signals.entries());
 
   const colors = ['#06b6d4', '#22c55e', '#ef4444', '#eab308', '#a855f7'];
-  const series = signalEntries.map(([name, sig], idx) => ({
-    name,
-    type: 'line' as const,
-    smooth: true,
-    symbol: 'none',
-    lineStyle: { width: 2 },
-    itemStyle: { color: colors[idx % colors.length] },
-    data: sig.data.map(d => [d.time, d.value])
-  }));
+  const series = signalEntries.map(([name, sig], idx) => {
+    const color = colors[idx % colors.length];
+    const isHighlightedSignal = store.highlightSignal === name;
+    const isAnyHighlighted = store.highlightSignal !== null;
+    const data = sig.data.map(d => [d.time, d.value]) as [number, number][];
+
+    const s: any = {
+      name,
+      type: 'line' as const,
+      smooth: true,
+      symbol: 'none',
+      lineStyle: {
+        width: isHighlightedSignal ? 3.5 : (isAnyHighlighted ? 1 : 2),
+        opacity: isAnyHighlighted && !isHighlightedSignal ? 0.3 : 1
+      },
+      itemStyle: { color },
+      data
+    };
+
+    if (store.highlightTimestamp !== null) {
+      s.markLine = {
+        silent: true,
+        symbol: 'none',
+        lineStyle: {
+          color: '#06b6d4',
+          width: 2,
+          type: 'dashed'
+        },
+        label: {
+          show: true,
+          position: 'end',
+          formatter: () => {
+            const d = new Date(store.highlightTimestamp!);
+            return d.toLocaleTimeString('zh-CN', { hour12: false }) + '.' + d.getMilliseconds().toString().padStart(3, '0');
+          },
+          color: '#06b6d4',
+          fontSize: 10,
+          backgroundColor: '#1f2937',
+          padding: [2, 6],
+          borderRadius: 4
+        },
+        data: [
+          { xAxis: store.highlightTimestamp }
+        ]
+      };
+
+      if (isHighlightedSignal) {
+        const nearest = findNearestDataPoint(data, store.highlightTimestamp);
+        if (nearest) {
+          s.markPoint = {
+            symbol: 'circle',
+            symbolSize: 14,
+            itemStyle: {
+              color: color,
+              borderColor: '#ffffff',
+              borderWidth: 2
+            },
+            label: {
+              show: true,
+              position: 'top',
+              formatter: `{b|${Number(nearest[1]).toFixed(1)}}`,
+              rich: {
+                b: {
+                  color: '#ffffff',
+                  fontSize: 11,
+                  fontWeight: 'bold',
+                  backgroundColor: color,
+                  padding: [3, 8],
+                  borderRadius: 4
+                }
+              }
+            },
+            data: [
+              {
+                name,
+                coord: nearest
+              }
+            ]
+          };
+        }
+      }
+    }
+
+    return s;
+  });
 
   return {
     backgroundColor: '#111827',
@@ -81,9 +173,29 @@ const chartOption = computed(() => {
       axisLine: { lineStyle: { color: '#374151' } },
       splitLine: { lineStyle: { color: '#1f2937' } }
     },
+    dataZoom: store.highlightTimestamp !== null ? [
+      {
+        type: 'inside',
+        startValue: store.highlightTimestamp - 5000,
+        endValue: store.highlightTimestamp + 5000
+      }
+    ] : undefined,
     series
   };
 });
+
+watch(
+  () => [store.highlightTimestamp, store.highlightSignal],
+  () => {
+    if (chartRef.value && store.highlightTimestamp !== null) {
+      const chart = chartRef.value.getEchartsInstance();
+      chart.dispatchAction({
+        type: 'highlight',
+        seriesName: store.highlightSignal || undefined
+      });
+    }
+  }
+);
 </script>
 
 <template>
